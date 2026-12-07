@@ -32,3 +32,28 @@ jobs:
 
       - name: Run tests
         run: python -m unittest discover -v
+
+      - name: Check ffmpeg on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+          }
+          ffmpeg -version | Select-Object -First 1
+
+      - name: Smoke test Windows playback
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path smoke | Out-Null
+          ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc=size=160x90:rate=10:duration=1" -frames:v 1 -update 1 smoke/test.png
+          ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc=size=160x90:rate=10:duration=1" -pix_fmt yuv420p smoke/test.mp4
+          python play.py smoke/test.png --width 20 --no-color > smoke/image.txt
+          if ($LASTEXITCODE -ne 0) { throw "image playback failed: $LASTEXITCODE" }
+          python play.py smoke/test.mp4 --width 20 --no-audio > smoke/video.txt
+          if ($LASTEXITCODE -ne 0) { throw "video playback failed: $LASTEXITCODE" }
+          $imageSize = (Get-Item smoke/image.txt).Length
+          $videoSize = (Get-Item smoke/video.txt).Length
+          if ($imageSize -eq 0 -or $videoSize -eq 0) { throw "empty playback output" }
+          Write-Host "image=$imageSize bytes, video=$videoSize bytes"

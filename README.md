@@ -238,7 +238,8 @@ The tests do not require `ffmpeg`:
 python3 -m unittest discover -v
 ```
 
-CI runs the test suite on Ubuntu and Windows with Python 3.12.
+CI runs the test suite on Ubuntu and Windows with Python 3.12 and smoke-tests
+image and video playback on Windows.
 
 ### Platform notes
 
@@ -489,7 +490,8 @@ WebM, AVI, MOV и другие).
 python3 -m unittest discover -v
 ```
 
-CI запускает тесты на Ubuntu и Windows с Python 3.12.
+CI запускает тесты на Ubuntu и Windows с Python 3.12 и проверяет
+воспроизведение фото и видео в Windows.
 
 ### Особенности платформ
 

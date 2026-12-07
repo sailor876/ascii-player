@@ -109,6 +109,16 @@ class FFmpegCommandTests(unittest.TestCase):
         self.assertIn("-frames:v", command)
         self.assertEqual(command[command.index("-frames:v") + 1], "1")
 
+    def test_command_avoids_removed_frame_sync_options(self) -> None:
+        # -vsync удалён в ffmpeg 9, а -fps_mode отсутствует в ffmpeg < 5.1.
+        # Плееру они не нужны: частотой управляет фильтр fps.
+        for is_image in (False, True):
+            command = play.make_ffmpeg_command(
+                self.make_info(is_image), 30, 640, 360
+            )
+            self.assertNotIn("-vsync", command)
+            self.assertNotIn("-fps_mode", command)
+
 
 class AudioTests(unittest.TestCase):
     def test_missing_ffplay_disables_audio(self) -> None:

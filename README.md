@@ -1,8 +1,8 @@
 # ASCII Player
 
-A terminal video and photo player for Linux. It renders video frames and still
-images as color ASCII art using `ffmpeg` and automatically fits the output to
-the terminal window.
+A terminal video and photo player for Linux, Windows and Termux (Android). It
+renders video frames and still images as color ASCII art using `ffmpeg` and
+automatically fits the output to the terminal window.
 
 [English](#english) · [Русский](#русский)
 
@@ -17,16 +17,24 @@ the terminal window.
   tall as they are wide;
 - automatic redraw when the terminal is resized;
 - output size selection in characters with `--width`, `--height` and `--scale`;
-- cursor and terminal settings restored correctly on exit, `Ctrl+C` and errors.
+- cursor and terminal settings restored correctly on exit, `Ctrl+C` and errors;
+- support for Linux, Windows 10/11 and Termux on Android.
 
 ### Requirements
 
-- Linux;
+- Linux, Windows 10/11 or Termux on Android;
 - Python 3.8+;
 - `ffmpeg` and `ffprobe`;
-- `ffplay` for audio (included in the `ffmpeg` package).
+- `ffplay` for audio (optional, included in most `ffmpeg` builds).
 
 No third-party Python packages are required; only the standard library is used.
+
+In color mode the terminal must support 24-bit ANSI TrueColor. On Windows, use
+Windows Terminal or another terminal with ANSI support. The player enables ANSI
+mode in the Windows console itself, but Windows 10 or newer is required for
+that.
+
+#### Linux
 
 Debian/Ubuntu:
 
@@ -56,20 +64,74 @@ nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#python3 nix
 After entering the environment, `python3` and `ffmpeg` will be available in
 `PATH`.
 
-### Installation
+#### Windows
 
-Download the archive or clone the repository, then enter the project directory:
+Install Python and ffmpeg from PowerShell:
+
+```powershell
+winget install Python.Python.3.12
+winget install Gyan.FFmpeg
+```
+
+You can also install Python from [python.org](https://www.python.org/) (enable
+"Add python.exe to PATH" during setup) and a full ffmpeg build from
+[ffmpeg.org](https://ffmpeg.org/download.html), then add its `bin` directory to
+`PATH`.
+
+Open a new terminal and check that the tools are available:
+
+```powershell
+python --version
+ffmpeg -version
+```
+
+If Python is installed as `py`, use `py play.py ...` instead of
+`python play.py ...`. A full ffmpeg build includes `ffplay`; without it video
+plays without sound.
+
+#### Termux (Android)
 
 ```bash
+pkg update
+pkg install python ffmpeg
+termux-setup-storage
+```
+
+`termux-setup-storage` grants access to shared storage; files are then available
+under `~/storage/shared/...`. Install Termux from F-Droid or GitHub, not from
+Google Play — the Play Store version is no longer maintained.
+
+`ffplay` may be missing from the Termux ffmpeg build; in that case the player
+warns and continues without sound. Use `--no-audio` to skip the audio track
+explicitly.
+
+### Installation
+
+Clone the repository or download the archive, then enter the project directory:
+
+```bash
+git clone https://github.com/sailor876/ascii-player.git
 cd ascii-player
 chmod +x play.py
 ```
 
+On Windows, `chmod` is not needed. Just open PowerShell or Windows Terminal in
+the project directory.
+
 ### Usage
+
+Linux and Termux:
 
 ```bash
 ./play.py "/path/to/video.mp4"
 ./play.py "/path/to/photo.jpg"
+```
+
+Windows:
+
+```powershell
+python play.py "C:\Users\you\Videos\video.mp4"
+python play.py "C:\Users\you\Pictures\photo.jpg"
 ```
 
 If the path contains spaces, wrap it in quotes. You can also drag a file from
@@ -113,9 +175,15 @@ Examples:
 ./play.py "photo.png" --height 30 --no-color
 ```
 
+On Windows, replace `./play.py` with `python play.py`.
+
 ### Controls
 
 - Press `Ctrl+C` to stop video playback.
+- On Windows, `Ctrl+C` works in Windows Terminal and PowerShell, just like in a
+  Linux terminal. Closing the terminal window also stops playback correctly.
+- In Termux, send `Ctrl+C` with the extra keys row above the keyboard or with
+  `Volume Down + C` (depending on your keyboard configuration).
 - A photo stays on screen. Press `q`, `Esc` or `Enter` to exit; `Ctrl+C` also
   works. Photos are redrawn when the terminal is resized.
 - If output is redirected to a file or pipe (not a terminal), a photo is printed
@@ -143,8 +211,9 @@ displayed incorrectly, use `--no-color`.
 - `ffmpeg` streams frames as `rgb24` through a pipe; the `fps` filter normalizes
   video frame rate, and `scale` reduces frames to an internal grid of 640 px on
   the long side. A photo is decoded as exactly one frame.
-- `ffplay` plays only the video's audio track in parallel (`-nodisp -vn`). On
-  exit, `Ctrl+C` or an error, all processes are terminated correctly.
+- `ffplay` plays only the video's audio track in parallel (`-nodisp -vn`). If
+  `ffplay` is not available, playback continues without sound and a warning is
+  printed. On exit, `Ctrl+C` or an error, all processes are terminated correctly.
 - Every frame is recalculated for the current terminal size and the specified
   `--scale`/`--width`/`--height` limits. Terminal cells are assumed to be about
   twice as tall as they are wide, so proportions are preserved.
@@ -156,6 +225,10 @@ displayed incorrectly, use `--no-color`.
   accounts for rendering time.
 - Terminal size is checked before every video frame and while a photo is shown;
   when the window changes, the grid and screen are rebuilt automatically.
+- Terminal handling is platform-specific: POSIX systems (Linux and Termux) use
+  `termios`/`tty`/`select`; Windows enables ANSI virtual-terminal mode through
+  the Win32 API and reads keys with `msvcrt`. The alternate screen, hidden cursor
+  and input mode are restored on every exit path.
 
 ### Tests
 
@@ -164,6 +237,21 @@ The tests do not require `ffmpeg`:
 ```bash
 python3 -m unittest discover -v
 ```
+
+CI runs the test suite on Ubuntu and Windows with Python 3.12.
+
+### Platform notes
+
+- **Windows:** Windows 10 or newer and a terminal with ANSI support are
+  recommended; if the console does not support ANSI, the player exits with a
+  clear error. Use Windows Terminal for the best experience.
+- **Termux:** software decoding can be slow on mobile devices. Reduce the output
+  size with `--width`, `--height` or `--scale` for smoother playback. Audio
+  depends on the `ffplay` build and the device; use `--no-audio` if it does not
+  work. `termux-wake-lock` can prevent the CPU from sleeping during playback.
+- **Block characters:** the `blocks` charset needs a font with Unicode block
+  elements. Windows Terminal and Termux fonts support them; if boxes appear
+  instead of characters, use the default `ascii` charset.
 
 ### License
 
@@ -182,16 +270,24 @@ details.
 - автоматическая перерисовка при изменении размера терминала;
 - выбор размера вывода в символах: `--width`, `--height` и `--scale`;
 - корректное восстановление курсора и настроек терминала при выходе,
-  `Ctrl+C` и ошибках.
+  `Ctrl+C` и ошибках;
+- поддержка Linux, Windows 10/11 и Termux на Android.
 
 ### Зависимости
 
-- Linux;
+- Linux, Windows 10/11 или Termux на Android;
 - Python 3.8+;
 - `ffmpeg` и `ffprobe`;
-- `ffplay` — для звука (входит в пакет `ffmpeg`).
+- `ffplay` — для звука (необязателен, входит в большинство сборок `ffmpeg`).
 
 Внешние Python-пакеты не нужны: используется только стандартная библиотека.
+
+Для цветного режима терминал должен поддерживать 24-битный ANSI TrueColor. В
+Windows используйте Windows Terminal или другой терминал с поддержкой ANSI.
+Плеер сам включает режим ANSI в консоли Windows, но для этого нужен Windows 10
+или новее.
+
+#### Linux
 
 Debian/Ubuntu:
 
@@ -220,20 +316,73 @@ nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#python3 nix
 
 После входа в окружение `python3` и `ffmpeg` будут доступны в `PATH`.
 
-### Установка
+#### Windows
 
-Скачайте архив или склонируйте репозиторий, затем перейдите в папку проекта:
+Установите Python и ffmpeg из PowerShell:
+
+```powershell
+winget install Python.Python.3.12
+winget install Gyan.FFmpeg
+```
+
+Можно также установить Python с [python.org](https://www.python.org/) (включите
+«Add python.exe to PATH» при установке) и полную сборку ffmpeg с
+[ffmpeg.org](https://ffmpeg.org/download.html), добавив её папку `bin` в `PATH`.
+
+Откройте новый терминал и проверьте, что инструменты доступны:
+
+```powershell
+python --version
+ffmpeg -version
+```
+
+Если Python установлен как `py`, используйте `py play.py ...` вместо
+`python play.py ...`. Полная сборка ffmpeg содержит `ffplay`; без него видео
+будет воспроизводиться без звука.
+
+#### Termux (Android)
 
 ```bash
+pkg update
+pkg install python ffmpeg
+termux-setup-storage
+```
+
+`termux-setup-storage` выдаёт доступ к общему хранилищу; после этого файлы
+доступны через `~/storage/shared/...`. Устанавливайте Termux из F-Droid или с
+GitHub, а не из Google Play — версия из Play Store больше не поддерживается.
+
+В сборке ffmpeg для Termux может не быть `ffplay`; в этом случае плеер выведет
+предупреждение и продолжит воспроизведение без звука. Чтобы явно отключить
+звуковую дорожку, используйте `--no-audio`.
+
+### Установка
+
+Склонируйте репозиторий или скачайте архив, затем перейдите в папку проекта:
+
+```bash
+git clone https://github.com/sailor876/ascii-player.git
 cd ascii-player
 chmod +x play.py
 ```
 
+В Windows `chmod` не нужен: просто откройте PowerShell или Windows Terminal в
+папке проекта.
+
 ### Запуск
+
+Linux и Termux:
 
 ```bash
 ./play.py "/путь/к/видео.mp4"
 ./play.py "/путь/к/фото.jpg"
+```
+
+Windows:
+
+```powershell
+python play.py "C:\Users\you\Videos\video.mp4"
+python play.py "C:\Users\you\Pictures\photo.jpg"
 ```
 
 Если в пути есть пробелы, путь обязательно заключается в кавычки. Можно
@@ -277,9 +426,16 @@ chmod +x play.py
 ./play.py "photo.png" --height 30 --no-color
 ```
 
+В Windows замените `./play.py` на `python play.py`.
+
 ### Управление
 
 - Видео останавливается по `Ctrl+C`.
+- В Windows `Ctrl+C` работает в Windows Terminal и PowerShell так же, как в
+  терминале Linux. Закрытие окна терминала также корректно останавливает
+  воспроизведение.
+- В Termux отправьте `Ctrl+C` кнопкой в дополнительном ряду над клавиатурой или
+  сочетанием `Volume Down + C` (зависит от настроек клавиатуры).
 - Фото остаётся на экране. Для выхода нажмите `q`, `Esc` или `Enter`;
   `Ctrl+C` тоже работает. При изменении размера окна фото перерисовывается.
 - Если вывод перенаправлен в файл или pipe (не терминал), фото печатается
@@ -307,7 +463,9 @@ WebM, AVI, MOV и другие).
   видео, а `scale` уменьшает кадр до внутренней сетки 640 px по длинной стороне.
   Для фото запрашивается ровно один кадр.
 - `ffplay` параллельно проигрывает только аудиодорожку видео (`-nodisp -vn`).
-  При выходе, `Ctrl+C` или ошибке все процессы корректно завершаются.
+  Если `ffplay` недоступен, воспроизведение продолжается без звука, а в stderr
+  выводится предупреждение. При выходе, `Ctrl+C` или ошибке все процессы
+  корректно завершаются.
 - Каждый кадр пересчитывается под текущий размер терминала и заданные
   ограничения `--scale`/`--width`/`--height`. Учитывается, что символьная
   клетка примерно в два раза выше ширины, поэтому пропорции не растягиваются.
@@ -318,6 +476,10 @@ WebM, AVI, MOV и другие).
   кадр видео планируется по монотонному таймеру с учётом времени рендера.
 - Размер терминала проверяется перед каждым кадром видео и во время показа
   фото; при изменении окна сетка и экран пересобираются автоматически.
+- Работа с терминалом зависит от платформы: в POSIX-системах (Linux и Termux)
+  используются `termios`/`tty`/`select`; в Windows ANSI-режим включается через
+  Win32 API, а клавиши читаются через `msvcrt`. Alternate screen, скрытый
+  курсор и режим ввода восстанавливаются при любом способе выхода.
 
 ### Тесты
 
@@ -326,6 +488,22 @@ WebM, AVI, MOV и другие).
 ```bash
 python3 -m unittest discover -v
 ```
+
+CI запускает тесты на Ubuntu и Windows с Python 3.12.
+
+### Особенности платформ
+
+- **Windows:** рекомендуются Windows 10 или новее и терминал с поддержкой ANSI.
+  Если консоль не поддерживает ANSI, плеер завершится с понятной ошибкой. Для
+  лучшего результата используйте Windows Terminal.
+- **Termux:** программное декодирование на мобильных устройствах может быть
+  медленным. Уменьшите размер вывода через `--width`, `--height` или `--scale`
+  для более плавного воспроизведения. Звук зависит от сборки `ffplay` и
+  устройства; если он не работает, используйте `--no-audio`.
+  `termux-wake-lock` не даст процессору заснуть во время просмотра.
+- **Блочные символы:** набор `blocks` требует шрифта с символами Unicode
+  «Block Elements». Шрифты Windows Terminal и Termux их поддерживают; если
+  вместо символов видны квадраты, используйте набор `ascii` по умолчанию.
 
 ### Лицензия
 

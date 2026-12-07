@@ -1,8 +1,10 @@
 import argparse
 import io
+import os
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 import play
 
@@ -106,6 +108,55 @@ class FFmpegCommandTests(unittest.TestCase):
         self.assertNotIn("fps=", video_filter)
         self.assertIn("-frames:v", command)
         self.assertEqual(command[command.index("-frames:v") + 1], "1")
+
+
+class AudioTests(unittest.TestCase):
+    def test_missing_ffplay_disables_audio(self) -> None:
+        info = play.MediaInfo(
+            path=Path("media.mp4"),
+            width=320,
+            height=180,
+            fps=25.0,
+            duration=1.0,
+            aspect=16 / 9,
+            has_audio=True,
+            is_image=False,
+        )
+        with patch("play.shutil.which", return_value=None):
+            self.assertIsNone(play.start_audio(info))
+
+
+class PlatformTests(unittest.TestCase):
+    def test_windows_vt_helper_is_noop_on_posix(self) -> None:
+        if os.name == "nt":
+            self.skipTest("POSIX-only check")
+        self.assertTrue(play.enable_windows_vt())
+
+    @unittest.skipUnless(os.name == "nt", "Windows-only check")
+    def test_windows_vt_helper_returns_bool(self) -> None:
+        self.assertIsInstance(play.enable_windows_vt(), bool)
+
+    def test_windows_extended_key_is_not_treated_as_text(self) -> None:
+        # Page Down приходит как \xe0 + скан-код 'Q'. Второй байт не должен
+        # восприниматься как нажатие Q и закрывать фото.
+        keys = ["\xe0", "Q", "x", "q"]
+        fake_msvcrt = Mock()
+        fake_msvcrt.kbhit.side_effect = lambda: bool(keys)
+        fake_msvcrt.getwch.side_effect = lambda: keys.pop(0)
+
+        stdin = Mock()
+        stdin.isatty.return_value = True
+
+        with patch.object(play, "msvcrt", fake_msvcrt, create=True), patch.object(
+            play.sys, "stdin", stdin
+        ), patch.object(
+            play, "terminal_size", return_value=(80, 24)
+        ), patch.object(
+            play.time, "sleep"
+        ):
+            play.wait_for_image_exit_windows(lambda: None)
+
+        self.assertEqual(fake_msvcrt.getwch.call_count, 4)
 
 
 class ArgumentTests(unittest.TestCase):

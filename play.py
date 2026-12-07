@@ -7,18 +7,22 @@ import argparse
 import json
 import math
 import os
-import select
 import shutil
 import signal
 import subprocess
 import sys
-import termios
 import time
-import tty
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 from typing import Callable, List, Optional, Sequence, Tuple
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import select
+    import termios
+    import tty
 
 # ---------------------------------------------------------------------------
 # Настройки внешнего вида
@@ -154,6 +158,8 @@ def probe_media(path: Path) -> MediaInfo:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=20,
             check=False,
         )
@@ -411,6 +417,47 @@ def build_luminance_lut(charset: str) -> Tuple[str, ...]:
 # ---------------------------------------------------------------------------
 
 
+def enable_windows_vt() -> bool:
+    """Включает обработку ANSI escape-последовательностей в консоли Windows."""
+    if os.name != "nt":
+        return True
+
+    try:
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetStdHandle.argtypes = [ctypes.c_uint32]
+        kernel32.GetStdHandle.restype = ctypes.c_void_p
+        kernel32.GetConsoleMode.argtypes = [
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_uint32),
+        ]
+        kernel32.GetConsoleMode.restype = ctypes.c_int
+        kernel32.SetConsoleMode.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        kernel32.SetConsoleMode.restype = ctypes.c_int
+
+        # STD_OUTPUT_HANDLE == -11
+        handle = kernel32.GetStdHandle(ctypes.c_uint32(-11))
+        mode = ctypes.c_uint32()
+        if not handle or not kernel32.GetConsoleMode(
+            handle, ctypes.byref(mode)
+        ):
+            return False
+
+        enable_processed_output = 0x0001
+        enable_virtual_terminal = 0x0004
+        return bool(
+            kernel32.SetConsoleMode(
+                handle,
+                mode.value | enable_processed_output | enable_virtual_terminal,
+            )
+        )
+    except Exception:
+        # Не роняем программу из-за нестандартной консоли: вызывающий код
+        # увидит False и сможет сообщить пользователю понятную ошибку.
+        return False
+
+
 class TerminalSession:
     """Скрывает курсор, включает alternate screen и всегда всё возвращает назад."""
 
@@ -421,6 +468,11 @@ class TerminalSession:
     def __enter__(self) -> "TerminalSession":
         self.active = True
         try:
+            if self.is_tty and os.name == "nt" and not enable_windows_vt():
+                raise PlaybackError(
+                    "консоль Windows не поддерживает ANSI-последовательности. "
+                    "Запустите плеер в Windows Terminal (Windows 10/11)."
+                )
             if self.is_tty:
                 sys.stdout.write(ALT_SCREEN_ON + HIDE_CURSOR + CLEAR + HOME)
             else:
@@ -576,12 +628,10 @@ def make_audio_command(info: MediaInfo) -> List[str]:
     ]
 
 
-def start_audio(info: MediaInfo) -> subprocess.Popen:
+def start_audio(info: MediaInfo) -> Optional[subprocess.Popen]:
+    """Запускает ffplay, если он доступен; иначе видео играет без звука."""
     if shutil.which("ffplay") is None:
-        raise PlaybackError(
-            "не найден ffplay, необходимый для звука. "
-            "Установите полный пакет ffmpeg или запустите с --no-audio."
-        )
+        return None
     try:
         return subprocess.Popen(
             make_audio_command(info),
@@ -589,8 +639,8 @@ def start_audio(info: MediaInfo) -> subprocess.Popen:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-    except OSError as exc:
-        raise PlaybackError(f"не удалось запустить ffplay: {exc}") from exc
+    except OSError:
+        return None
 
 
 def stop_process(process: Optional[subprocess.Popen]) -> None:
@@ -733,6 +783,43 @@ def wait_for_image_exit(
     if not terminal.is_tty:
         return
 
+    if os.name == "nt":
+        wait_for_image_exit_windows(redraw)
+    else:
+        wait_for_image_exit_posix(redraw)
+
+
+def wait_for_image_exit_windows(redraw: Callable[[], None]) -> None:
+    """Ждёт клавишу через msvcrt и следит за размером окна Windows."""
+    previous_size = terminal_size()
+    stdin_is_tty = sys.stdin.isatty()
+
+    try:
+        while True:
+            if stdin_is_tty:
+                while msvcrt.kbhit():
+                    key = msvcrt.getwch()
+                    if key in {"\x00", "\xe0"}:
+                        # Специальная клавиша (стрелки, PgUp/PgDn и т. п.):
+                        # второй байт — скан-код, а не обычный символ.
+                        if msvcrt.kbhit():
+                            msvcrt.getwch()
+                        continue
+                    if key in {"q", "Q", "\x1b", "\r", "\n", "\x03"}:
+                        return
+
+            time.sleep(0.1)
+            current_size = terminal_size()
+            if current_size != previous_size:
+                redraw()
+                previous_size = current_size
+    except OSError:
+        # Консоль закрылась или stdin перестал быть доступен.
+        return
+
+
+def wait_for_image_exit_posix(redraw: Callable[[], None]) -> None:
+    """Ждёт клавишу через termios/select и следит за размером окна."""
     fd: Optional[int] = None
     old_attrs: Optional[List[object]] = None
     if sys.stdin.isatty():
@@ -766,7 +853,14 @@ def wait_for_image_exit(
                         key = os.read(fd, 1)
                     except OSError:
                         key = b""
-                    if not key or key in {b"q", b"Q", b"\x1b", b"\r", b"\n"}:
+                    if not key or key in {
+                        b"q",
+                        b"Q",
+                        b"\x1b",
+                        b"\r",
+                        b"\n",
+                        b"\x03",
+                    }:
                         break
             else:
                 time.sleep(0.2)
@@ -990,18 +1084,34 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except (AttributeError, OSError):
         pass
 
-    # Выход по SIGTERM/SIGHUP проходит через тот же finally, что и Ctrl+C.
+    # Выход по SIGTERM/SIGHUP/SIGBREAK проходит через тот же finally,
+    # что и Ctrl+C. SIGHUP есть не на всех платформах, а SIGBREAK позволяет
+    # корректно завершиться по Ctrl+Break в Windows.
     def interrupt_handler(signum, frame) -> None:  # noqa: ARG001
         raise KeyboardInterrupt
 
-    for signal_name in ("SIGTERM", "SIGHUP"):
+    for signal_name in ("SIGTERM", "SIGBREAK", "SIGHUP"):
         signal_value = getattr(signal, signal_name, None)
-        if signal_value is not None:
+        if signal_value is None:
+            continue
+        try:
             signal.signal(signal_value, interrupt_handler)
+        except (OSError, ValueError):
+            pass
 
     try:
         check_dependencies()
         info = probe_media(media_path)
+        if (
+            not info.is_image
+            and info.has_audio
+            and not args.no_audio
+            and shutil.which("ffplay") is None
+        ):
+            print(
+                "Предупреждение: ffplay не найден; видео будет без звука.",
+                file=sys.stderr,
+            )
         with TerminalSession() as terminal:
             if info.is_image:
                 play_image(info, args, terminal)

@@ -12,6 +12,8 @@ automatically fits the output to the terminal window.
 
 - video playback with sound;
 - still image viewing;
+- built-in color Tetris with score, levels and next-piece preview
+  (`./play.py тетрис`);
 - 24-bit ANSI TrueColor and two character sets;
 - aspect ratio preserved, accounting for terminal cells being roughly twice as
   tall as they are wide;
@@ -28,6 +30,7 @@ automatically fits the output to the terminal window.
 - `ffplay` for audio (optional, included in most `ffmpeg` builds).
 
 No third-party Python packages are required; only the standard library is used.
+The built-in Tetris needs only Python — `ffmpeg` is not required for it.
 
 In color mode the terminal must support 24-bit ANSI TrueColor. On Windows, use
 Windows Terminal or another terminal with ANSI support. The player enables ANSI
@@ -125,6 +128,7 @@ Linux and Termux:
 ```bash
 ./play.py "/path/to/video.mp4"
 ./play.py "/path/to/photo.jpg"
+./play.py тетрис
 ```
 
 Windows:
@@ -132,6 +136,7 @@ Windows:
 ```powershell
 python play.py "C:\Users\you\Videos\video.mp4"
 python play.py "C:\Users\you\Pictures\photo.jpg"
+python play.py тетрис
 ```
 
 If the path contains spaces, wrap it in quotes. You can also drag a file from
@@ -190,6 +195,38 @@ On Windows, replace `./play.py` with `python play.py`.
   once and the program exits.
 - The cursor is hidden during playback. On exit, the cursor, terminal color and
   input mode are restored.
+
+### Tetris
+
+Run the game with:
+
+```bash
+./play.py тетрис
+```
+
+The Latin alias `./play.py tetris` works too (case does not matter). No media
+file or `ffmpeg` is needed — only Python and a terminal with 24-bit ANSI color
+support.
+
+| Key | Action |
+| --- | --- |
+| `←` / `→` or `A` / `D` | move left / right |
+| `↑` or `W` | rotate clockwise |
+| `Z` | rotate counterclockwise |
+| `↓` or `S` | soft drop |
+| `Space` | hard drop |
+| `P` | pause / resume |
+| `R` | restart |
+| `Q` or `Ctrl+C` | quit |
+
+The Russian keyboard layout works as well: `Ф`/`В` move, `Ц` rotates clockwise,
+`Я` rotates counterclockwise, `Ы` soft-drops, `З` pauses, `К` restarts and `Й`
+quits. Arrow keys work in both layouts.
+
+The game shows the next piece, score, cleared lines and level, and redraws when
+the terminal is resized. The minimum size is 30×13 characters; in narrow mode
+13×14 is enough. If the window is smaller, the game displays a hint instead of
+the board.
 
 ### Supported formats
 
@@ -265,6 +302,8 @@ details.
 
 - воспроизведение видео со звуком;
 - просмотр статичных изображений;
+- встроенный цветной тетрис со счётом, уровнями и предпросмотром следующей
+  фигуры (`./play.py тетрис`);
 - 24-битный ANSI TrueColor и два набора символов;
 - сохранение пропорций с учётом того, что терминальная клетка примерно в два
   раза выше своей ширины;
@@ -282,6 +321,7 @@ details.
 - `ffplay` — для звука (необязателен, входит в большинство сборок `ffmpeg`).
 
 Внешние Python-пакеты не нужны: используется только стандартная библиотека.
+Для встроенного тетриса нужен только Python — `ffmpeg` не требуется.
 
 Для цветного режима терминал должен поддерживать 24-битный ANSI TrueColor. В
 Windows используйте Windows Terminal или другой терминал с поддержкой ANSI.
@@ -377,6 +417,7 @@ Linux и Termux:
 ```bash
 ./play.py "/путь/к/видео.mp4"
 ./play.py "/путь/к/фото.jpg"
+./play.py тетрис
 ```
 
 Windows:
@@ -384,6 +425,7 @@ Windows:
 ```powershell
 python play.py "C:\Users\you\Videos\video.mp4"
 python play.py "C:\Users\you\Pictures\photo.jpg"
+python play.py тетрис
 ```
 
 Если в пути есть пробелы, путь обязательно заключается в кавычки. Можно
@@ -443,6 +485,38 @@ python play.py "C:\Users\you\Pictures\photo.jpg"
   один раз, после чего программа завершается.
 - Во время просмотра курсор скрыт, после выхода курсор, цвет терминала и режим
   ввода восстанавливаются.
+
+### Тетрис
+
+Запуск игры:
+
+```bash
+./play.py тетрис
+```
+
+Латинский вариант `./play.py tetris` тоже работает, регистр не важен. Медиафайл
+и `ffmpeg` не нужны — достаточно Python и терминала с поддержкой 24-битного
+ANSI-цвета.
+
+| Клавиши | Действие |
+| --- | --- |
+| `←` / `→` или `A` / `D` | влево / вправо |
+| `↑` или `W` | поворот по часовой стрелке |
+| `Z` | поворот против часовой стрелки |
+| `↓` или `S` | ускорить падение |
+| `Space` | мгновенно опустить |
+| `P` | пауза / продолжить |
+| `R` | начать заново |
+| `Q` или `Ctrl+C` | выход |
+
+Русская раскладка поддерживается: `Ф`/`В` — движение, `Ц` — поворот по часовой
+стрелке, `Я` — против часовой, `Ы` — ускорить падение, `З` — пауза, `К` — заново,
+`Й` — выход. Стрелки работают в обеих раскладках.
+
+Игра показывает следующую фигуру, счёт, число линий и уровень; при изменении
+размера терминала поле перерисовывается. Минимальный размер — 30×13 символов,
+в узком режиме достаточно 13×14. Если окно меньше, вместо поля выводится
+подсказка.
 
 ### Поддерживаемые форматы
 

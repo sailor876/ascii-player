@@ -33,6 +33,10 @@ CHARSETS = {
     "blocks": " ░▒▓█",
 }
 
+# Команда запуска встроенного тетриса. Поддерживаются русское и латинское
+# написание, регистр не важен.
+TETRIS_COMMANDS = {"тетрис", "tetris"}
+
 # Символ приблизительно в два раза выше своей ширины. Это учитывается при
 # подборе сетки, чтобы круг оставался кругом, а не превращался в овал.
 CELL_ASPECT = 2.0
@@ -999,6 +1003,22 @@ def scale_fraction(value: str) -> float:
     return number
 
 
+def is_tetris_command(value: str) -> bool:
+    """Проверяет, что вместо файла запрошен запуск тетриса."""
+    return value.casefold() in TETRIS_COMMANDS
+
+
+def run_tetris() -> int:
+    """Запускает встроенный тетрис, не требуя ffmpeg."""
+    # tetris.py импортирует общие константы и TerminalSession из play.
+    # При запуске через `python play.py` модуль называется __main__, поэтому
+    # регистрируем его под именем play, чтобы не выполнять файл второй раз.
+    sys.modules.setdefault("play", sys.modules[__name__])
+    from tetris import main as tetris_main
+
+    return tetris_main()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="play.py",
@@ -1013,7 +1033,8 @@ def build_parser() -> argparse.ArgumentParser:
             '  ./play.py "video.mp4" --charset blocks --scale 0.8\n'
             '  ./play.py "video.mp4" --fps 30 --no-color\n'
             '  ./play.py "video.mp4" --width 100 --height 30\n'
-            '  ./play.py "video.mp4" --no-audio'
+            '  ./play.py "video.mp4" --no-audio\n'
+            "  ./play.py тетрис"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -1072,10 +1093,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    media_path = Path(args.media_path).expanduser()
-    if not media_path.is_file():
-        parser.error(f"файл не найден: {media_path}")
-
     # Некоторые локали объявляют stdout как ASCII. Блочные символы должны
     # гарантированно кодироваться в UTF-8.
     try:
@@ -1097,6 +1114,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             signal.signal(signal_value, interrupt_handler)
         except (OSError, ValueError):
             pass
+
+    if is_tetris_command(args.media_path):
+        return run_tetris()
+
+    media_path = Path(args.media_path).expanduser()
+    if not media_path.is_file():
+        parser.error(f"файл не найден: {media_path}")
 
     try:
         check_dependencies()

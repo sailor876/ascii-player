@@ -28,7 +28,7 @@ jobs:
           python-version: "3.12"
 
       - name: Check syntax
-        run: python -m py_compile play.py
+        run: python -m py_compile play.py tetris.py
 
       - name: Run tests
         run: python -m unittest discover -v
@@ -41,6 +41,20 @@ jobs:
             choco install ffmpeg -y --no-progress
           }
           ffmpeg -version | Select-Object -First 1
+
+      - name: Smoke test Tetris dispatch
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PYTHONUTF8 = "1"
+          python play.py tetris 2> tetris.err
+          $code = $LASTEXITCODE
+          if ($code -ne 1) { throw "unexpected tetris exit code: $code" }
+          if (-not (Select-String -Path tetris.err -Pattern "интерактив" -Quiet)) {
+            Get-Content tetris.err
+            throw "tetris did not report a non-interactive terminal"
+          }
+          Write-Host "tetris dispatch OK"
 
       - name: Smoke test Windows playback
         if: runner.os == 'Windows'
